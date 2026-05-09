@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>音声入力 SOAPノート</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #F4F6F9;
+      --surface:  #FFFFFF;
+      --border:   #E2E8F0;
+      --border2:  #CBD5E0;
+      --text:     #1A202C;
+      --muted:    #718096;
+      --accent:   #1E5FAD;
+      --accent-d: #174A8A;
+
+      --s:        #2563EB;
+      --s-bg:     #EFF6FF;
+      --s-br:     #BFDBFE;
+
+      --o:        #059669;
+      --o-bg:     #ECFDF5;
+      --o-br:     #6EE7B7;
+
+      --a:        #B45309;
+      --a-bg:     #FFFBEB;
+      --a-br:     #FCD34D;
+
+      --p:        #DC2626;
+      --p-bg:     #FEF2F2;
+      --p-br:     #FECACA;
+
+      --u:        #6D28D9;
+      --u-bg:     #F5F3FF;
+      --u-br:     #C4B5FD;
+
+      --rec:      #EF4444;
+    }
+
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Header ── */
+    .hd {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      box-shadow: 0 1px 4px rgba(0,0,0,.06);
+    }
+    .hd-icon {
+      width: 38px; height: 38px;
+      background: var(--accent);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+    .hd-title { font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
+    .hd-sub   { font-size: 11px; color: var(--muted); font-weight: 400; letter-spacing: .04em; }
+    .hd-badge {
+      margin-left: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      color: var(--accent);
+      background: #EBF4FF;
+      border: 1px solid #BFDBFE;
+      padding: 3px 8px;
+      border-radius: 20px;
+    }
+
+    /* ── Layout ── */
+    .wrap {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 28px 18px 60px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* ── Card base ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .card-pad { padding: 22px; }
+
+    /* ── Error banner ── */
+    .err {
+      display: none;
+      background: #FEF2F2;
+      border: 1px solid var(--p-br);
+      border-radius: 10px;
+      padding: 12px 16px;
+      color: var(--p);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .err.on { display: block; }
+
+    /* ── Recording panel ── */
+    .rec-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      padding: 32px 22px 26px;
+    }
+
+    .mic-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mic-btn {
+      width: 86px; height: 86px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-size: 34px;
+      cursor: pointer;
+      position: relative;
+      z-index: 1;
+      transition: background .2s, transform .15s, box-shadow .2s;
+      box-shadow: 0 6px 18px rgba(30,95,173,.35);
+    }
+    .mic-btn:hover:not(:disabled) {
+      transform: scale(1.06);
+      box-shadow: 0 8px 24px rgba(30,95,173,.45);
+    }
+    .mic-btn.rec {
+      background: var(--rec);
+      box-shadow: 0 6px 18px rgba(239,68,68,.35);
+    }
+    .mic-btn:disabled { opacity: .4; cursor: not-allowed; transform: none !important; }
+
+    .ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid var(--rec);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .ring-1 { width: 110px; height: 110px; }
+    .ring-2 { width: 136px; height: 136px; }
+    .mic-btn.rec ~ .ring-1 { animation: pulse 1.8s ease-out infinite; }
+    .mic-btn.rec ~ .ring-2 { animation: pulse 1.8s ease-out .6s infinite; }
+    @keyframes pulse {
+      0%   { opacity: .6; transform: scale(.88); }
+      100% { opacity: 0;  transform: scale(1.12); }
+    }
+
+    /* Waveform */
+    .wave {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 38px;
+      opacity: 0;
+      transition: opacity .3s;
+    }
+    .wave.on { opacity: 1; }
+    .wave span {
+      display: block;
+      width: 4px;
+      background: var(--rec);
+      border-radius: 2px;
+      animation: bar 1.1s ease-in-out infinite;
+    }
+    .wave span:nth-child(1)  { animation-delay: 0.00s; }
+    .wave span:nth-child(2)  { animation-delay: 0.08s; }
+    .wave span:nth-child(3)  { animation-delay: 0.16s; }
+    .wave span:nth-child(4)  { animation-delay: 0.24s; }
+    .wave span:nth-child(5)  { animation-delay: 0.32s; }
+    .wave span:nth-child(6)  { animation-delay: 0.24s; }
+    .wave span:nth-child(7)  { animation-delay: 0.16s; }
+    .wave span:nth-child(8)  { animation-delay: 0.08s; }
+    .wave span:nth-child(9)  { animation-delay: 0.04s; }
+    .wave span:nth-child(10) { animation-delay: 0.12s; }
+    @keyframes bar {
+      0%,100% { height: 5px; }
+      50%      { height: 28px; }
+    }
+
+    .status-txt {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 500;
+      text-align: center;
+      min-height: 20px;
+    }
+    .status-txt.rec-on { color: var(--rec); }
+    .dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--rec);
+      margin-right: 5px;
+      animation: blink 1s ease-in-out infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+    /* Buttons */
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .btn {
+      padding: 9px 18px;
+      border-radius: 8px;
+      border: none;
+      font-family: 'Noto Sans JP', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:disabled { opacity: .38; cursor: not-allowed; transform: none !important; }
+    .btn-blue {
+      background: var(--accent); color: #fff;
+      box-shadow: 0 2px 8px rgba(30,95,173,.22);
+    }
+    .btn-blue:hover:not(:disabled) {
+      background: var(--accent-d);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(30,95,173,.32);
+    }
+    .btn-green {
+      background: var(--o); color: #fff;
+      box-shadow: 0 2px 8px rgba(5,150,105,.2);
+    }
+    .btn-green:hover:not(:disabled) {
+      background: #047857;
+      transform: translateY(-1px);
+    }
+    .btn-ghost {
+      background: transparent; color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover:not(:disabled) { background: var(--bg); border-color: var(--border2); }
+
+    /* ── Transcript ── */
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .sec-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .char-ct {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .trans-box {
+      min-height: 96px;
+      max-height: 220px;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 15px;
+      line-height: 1.85;
+      color: var(--text);
+    }
+    .ph { color: var(--muted); font-size: 14px; }
+    .interim { color: #A0AEC0; font-style: italic; }
+
+    .edit-note {
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Editable textarea */
+    .trans-edit {
+      display: none;
+      width: 100%;
+      min-height: 96px;
+      max-height: 220px;
+      background: var(--bg);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: 'Noto Sans JP', sans-serif;
+      font-size: 15px;
+      line-height: 1.85;
+      color: var(--text);
+      resize: vertical;
+      outline: none;
+    }
+
+    /* ── SOAP Section ── */
+    .soap-sec { display: none; flex-direction: column; gap: 14px; }
+    .soap-sec.on { display: flex; }
+
+    .soap-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .soap-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -.01em;
+    }
+
+    .soap-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    /* SOAP card */
+    .sc {
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      overflow: hidden;
+      animation: fadeUp .35s ease-out forwards;
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    .sc:nth-child(1) { animation-delay: .04s; }
+    .sc:nth-child(2) { animation-delay: .10s; }
+    .sc:nth-child(3) { animation-delay: .16s; }
+    .sc:nth-child(4) { animation-delay: .22s; }
+    @keyframes fadeUp { to { opacity: 1; transform: translateY(0); } }
+
+    .sc-head {
+      padding: 11px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sc-badge {
+      width: 30px; height: 30px;
+      border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .sc-lbl { font-size: 12px; font-weight: 600; line-height: 1.3; }
+    .sc-lbl small { display: block; font-size: 10px; font-weight: 400; color: var(--muted); letter-spacing: .04em; }
+    .sc-cnt {
+      margin-left: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .sc-body { padding: 10px 12px 12px; }
+    .sc-empty { font-size: 13px; color: var(--muted); font-style: italic; }
+    .sc-item {
+      font-size: 13.5px;
+      line-height: 1.75;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border-left: 3px solid;
+      margin-bottom: 5px;
+    }
+    .sc-item:last-child { margin-bottom: 0; }
+
+    /* S */
+    .sc.s .sc-head { background: var(--s-bg); border-color: var(--s-br); }
+    .sc.s .sc-badge { background: var(--s); }
+    .sc.s .sc-lbl   { color: var(--s); }
+    .sc.s .sc-item  { background: var(--s-bg); border-left-color: var(--s); }
+    /* O */
+    .sc.o .sc-head { background: var(--o-bg); border-color: var(--o-br); }
+    .sc.o .sc-badge { background: var(--o); }
+    .sc.o .sc-lbl   { color: var(--o); }
+    .sc.o .sc-item  { background: var(--o-bg); border-left-color: var(--o); }
+    /* A */
+    .sc.a .sc-head { background: var(--a-bg); border-color: var(--a-br); }
+    .sc.a .sc-badge { background: var(--a); }
+    .sc.a .sc-lbl   { color: var(--a); }
+    .sc.a .sc-item  { background: var(--a-bg); border-left-color: var(--a); }
+    /* P */
+    .sc.p .sc-head { background: var(--p-bg); border-color: var(--p-br); }
+    .sc.p .sc-badge { background: var(--p); }
+    .sc.p .sc-lbl   { color: var(--p); }
+    .sc.p .sc-item  { background: var(--p-bg); border-left-color: var(--p); }
+
+    /* Misc */
+    .sc.u {
+      grid-column: 1 / -1;
+      animation-delay: .28s;
+    }
+    .sc.u .sc-head { background: var(--u-bg); border-color: var(--u-br); }
+    .sc.u .sc-badge { background: var(--u); }
+    .sc.u .sc-lbl   { color: var(--u); }
+    .sc.u .sc-item  { background: var(--u-bg); border-left-color: var(--u); }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed;
+      bottom: 28px; left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: #1A202C;
+      color: #fff;
+      padding: 9px 18px;
+      border-radius: 100px;
+      font-size: 13px;
+      font-weight: 500;
+      opacity: 0;
+      transition: all .22s;
+      z-index: 999;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .toast.on {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .hd { padding: 12px 16px; }
+      .hd-badge { display: none; }
+      .wrap { padding: 18px 12px 50px; }
+      .rec-panel { padding: 24px 14px 20px; }
+      .mic-btn { width: 72px; height: 72px; font-size: 28px; }
+      .ring-1 { width: 92px; height: 92px; }
+      .ring-2 { width: 114px; height: 114px; }
+      .soap-grid { grid-template-columns: 1fr; }
+      .sc.u { grid-column: 1; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="hd">
+  <div class="hd-icon">🩺</div>
+  <div>
+    <div class="hd-title">音声入力 SOAPノート</div>
+    <div class="hd-sub">Voice-to-SOAP Clinical Documentation</div>
+  </div>
+  <div class="hd-badge">Web Speech API</div>
+</header>
+
+<div class="wrap">
+
+  <!-- Error banner -->
+  <div class="err" id="err">
+    ⚠️ このブラウザは Web Speech API に対応していません。<br>
+    <strong>Google Chrome</strong> または <strong>Microsoft Edge</strong> をお使いください。
+  </div>
+
+  <!-- Recording panel -->
+  <div class="card">
+    <div class="rec-panel">
+      <div class="mic-wrap">
+        <button class="mic-btn" id="micBtn" onclick="toggleRec()" title="録音開始 / 停止">🎤</button>
+        <div class="ring ring-1"></div>
+        <div class="ring ring-2"></div>
+      </div>
+
+      <div class="wave" id="wave">
+        <span></span><span></span><span></span><span></span><span></span>
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+
+      <div class="status-txt" id="statusTxt">マイクボタンを押して録音を開始</div>
+
+      <div class="btn-row">
+        <button class="btn btn-ghost" onclick="clearAll()">🗑 クリア</button>
+        <button class="btn btn-ghost" id="editBtn" onclick="toggleEdit()" disabled>✏️ テキスト編集</button>
+        <button class="btn btn-green" id="soapBtn" onclick="doSOAP()" disabled>📋 SOAP変換</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Transcript -->
+  <div class="card card-pad">
+    <div class="sec-head">
+      <div class="sec-label">認識テキスト</div>
+      <div class="char-ct" id="charCt">0 文字</div>
+    </div>
+    <div class="trans-box" id="transBox">
+      <span class="ph">録音後、ここに文字起こしが表示されます…</span>
+    </div>
+    <textarea class="trans-edit" id="transEdit" placeholder="テキストを直接編集できます"></textarea>
+    <div class="edit-note" id="editNote" style="display:none">
+      ✏️ 編集モード中 — 修正後に「SOAP変換」を押してください
+    </div>
+  </div>
+
+  <!-- SOAP output -->
+  <div class="soap-sec" id="soapSec">
+    <div class="soap-title-row">
+      <div class="soap-title">📄 SOAPノート</div>
+      <button class="btn btn-ghost" onclick="copyAll()">📋 全文コピー</button>
+    </div>
+
+    <div class="soap-grid" id="soapGrid">
+      <!-- S -->
+      <div class="sc s">
+        <div class="sc-head">
+          <div class="sc-badge">S</div>
+          <div class="sc-lbl">主観的情報<small>Subjective</small></div>
+          <div class="sc-cnt" id="cntS">0件</div>
+        </div>
+        <div class="sc-body" id="bdS"><div class="sc-empty">該当なし</div></div>
+      </div>
+      <!-- O -->
+      <div class="sc o">
+        <div class="sc-head">
+          <div class="sc-badge">O</div>
+          <div class="sc-lbl">客観的情報<small>Objective</small></div>
+          <div class="sc-cnt" id="cntO">0件</div>
+        </div>
+        <div class="sc-body" id="bdO"><div class="sc-empty">該当なし</div></div>
+      </div>
+      <!-- A -->
+      <div class="sc a">
+        <div class="sc-head">
+          <div class="sc-badge">A</div>
+          <div class="sc-lbl">評価<small>Assessment</small></div>
+          <div class="sc-cnt" id="cntA">0件</div>
+        </div>
+        <div class="sc-body" id="bdA"><div class="sc-empty">該当なし</div></div>
+      </div>
+      <!-- P -->
+      <div class="sc p">
+        <div class="sc-head">
+          <div class="sc-badge">P</div>
+          <div class="sc-lbl">計画<small>Plan</small></div>
+          <div class="sc-cnt" id="cntP">0件</div>
+        </div>
+        <div class="sc-body" id="bdP"><div class="sc-empty">該当なし</div></div>
+      </div>
+    </div>
+    <!-- Misc (動的に追加) -->
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════════════════════════
+   SPEECH RECOGNITION SETUP
+═══════════════════════════════ */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog       = null;
+let isRec       = false;
+let finalText   = '';
+let editMode    = false;
+
+if (!SR) {
+  document.getElementById('err').classList.add('on');
+  document.getElementById('micBtn').disabled = true;
+} else {
+  recog = new SR();
+  recog.lang            = 'ja-JP';
+  recog.continuous      = true;
+  recog.interimResults  = true;
+  recog.maxAlternatives = 1;
+
+  recog.onresult = (e) => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) {
+        finalText += e.results[i][0].transcript;
+      } else {
+        interim += e.results[i][0].transcript;
+      }
+    }
+    renderTranscript(finalText, interim);
+  };
+
+  recog.onerror = (e) => {
+    if (e.error === 'not-allowed') toast('マイクへのアクセスが拒否されました');
+    else if (e.error !== 'no-speech') toast('認識エラー: ' + e.error);
+    stopRec();
+  };
+
+  // continuous mode: auto-restart when recognition ends mid-session
+  recog.onend = () => {
+    if (isRec) { try { recog.start(); } catch(_){} }
+  };
+}
+
+/* ═══════════════════════════════
+   RECORDING CONTROLS
+═══════════════════════════════ */
+function toggleRec() {
+  isRec ? stopRec() : startRec();
+}
+
+function startRec() {
+  if (!recog) return;
+  try {
+    recog.start();
+    isRec = true;
+    const btn = document.getElementById('micBtn');
+    btn.classList.add('rec');
+    btn.textContent = '⏹';
+    document.getElementById('wave').classList.add('on');
+    setStatus('<span class="dot"></span>録音中 — 話しかけてください', true);
+  } catch(e) { console.error(e); }
+}
+
+function stopRec() {
+  isRec = false;
+  try { if (recog) recog.stop(); } catch(_){}
+  const btn = document.getElementById('micBtn');
+  btn.classList.remove('rec');
+  btn.textContent = '🎤';
+  document.getElementById('wave').classList.remove('on');
+  setStatus(
+    finalText.trim().length > 0
+      ? '録音完了 — SOAP変換ボタンを押してください'
+      : 'マイクボタンを押して録音を開始',
+    false
+  );
+  syncButtons();
+}
+
+function setStatus(html, recOn) {
+  const el = document.getElementById('statusTxt');
+  el.innerHTML = html;
+  el.className = 'status-txt' + (recOn ? ' rec-on' : '');
+}
+
+/* ═══════════════════════════════
+   TRANSCRIPT RENDER
+═══════════════════════════════ */
+function renderTranscript(final, interim) {
+  const box = document.getElementById('transBox');
+  if (!final && !interim) {
+    box.innerHTML = '<span class="ph">録音後、ここに文字起こしが表示されます…</span>';
+  } else {
+    let html = '';
+    if (final)   html += esc(final);
+    if (interim) html += `<span class="interim">${esc(interim)}</span>`;
+    box.innerHTML = html;
+  }
+  box.scrollTop = box.scrollHeight;
+  document.getElementById('charCt').textContent = (final.length + interim.length) + ' 文字';
+  syncButtons();
+}
+
+function syncButtons() {
+  const hasText = getEffectiveText().trim().length > 0;
+  document.getElementById('soapBtn').disabled = !hasText;
+  document.getElementById('editBtn').disabled = !hasText && !editMode;
+}
+
+/* ═══════════════════════════════
+   EDIT MODE
+═══════════════════════════════ */
+function toggleEdit() {
+  editMode = !editMode;
+  const box      = document.getElementById('transBox');
+  const textarea = document.getElementById('transEdit');
+  const note     = document.getElementById('editNote');
+  const btn      = document.getElementById('editBtn');
+
+  if (editMode) {
+    textarea.value = finalText;
+    box.style.display = 'none';
+    textarea.style.display = 'block';
+    note.style.display = 'block';
+    btn.textContent = '✅ 編集完了';
+  } else {
+    finalText = textarea.value;
+    textarea.style.display = 'none';
+    note.style.display = 'none';
+    box.style.display = 'block';
+    btn.textContent = '✏️ テキスト編集';
+    renderTranscript(finalText, '');
+  }
+  syncButtons();
+}
+
+function getEffectiveText() {
+  if (editMode) return document.getElementById('transEdit').value;
+  return finalText;
+}
+
+/* ═══════════════════════════════
+   CLEAR
+═══════════════════════════════ */
+function clearAll() {
+  if (isRec) stopRec();
+  if (editMode) {
+    editMode = false;
+    document.getElementById('transEdit').style.display = 'none';
+    document.getElementById('editNote').style.display  = 'none';
+    document.getElementById('transBox').style.display  = 'block';
+    document.getElementById('editBtn').textContent = '✏️ テキスト編集';
+  }
+  finalText = '';
+  renderTranscript('', '');
+  document.getElementById('soapSec').classList.remove('on');
+  // Remove misc card if exists
+  const misc = document.getElementById('scMisc');
+  if (misc) misc.remove();
+  syncButtons();
+  toast('クリアしました');
+}
+
+/* ═══════════════════════════════
+   SOAP KEYWORDS
+═══════════════════════════════ */
+const KW = {
+  S: [
+    '痛い','つらい','しびれる','しびれ','だるい','だるさ','動かしにくい','不安',
+    '眠れない','訴え','痛み','苦しい','違和感','重い','熱い','冷たい','怖い',
+    '心配','辛い','きつい','しんどい','気になる','症状','自覚','感じる',
+    '感じ','むくみ','むくん','張り','張っ','痺れ','こわばり','こわばっ'
+  ],
+  O: [
+    'ROM','MMT','spO2','FIM','ADL','MMSE','HDS','BBS','TUG','mmHg','bpm',
+    '握力','バイタル','腫脹','熱感','発赤','体温','血圧','脈拍','歩行',
+    '可動域','筋力','測定','計測','所見','観察','確認','kg','cm','°',
+    '度','秒','歩','m ','回/', 'Hb','WBC','CRP','数値','結果'
+  ],
+  A: [
+    '考えられる','原因','問題','改善','低下','制限','リスク','評価',
+    'と思われる','疑われる','判断','アセスメント','影響','困難','障害',
+    '要因','関係','可能性','推測','分析','起因','機能的','機能低下',
+    '能力低下','悪化','不十分','不安定','困難な','による'
+  ],
+  P: [
+    'プログラム','目標','実施','継続','指導','退院','自主トレ','計画',
+    '予定','訓練','リハビリ','ストレッチ','運動','処置','介入','対応',
+    '検討','アプローチ','週間','日間','次回','今後','開始','行う',
+    'セット','回行','回実施','回指導','回程度'
+  ]
+};
+
+/* ═══════════════════════════════
+   CLASSIFY
+═══════════════════════════════ */
+function classify(sent) {
+  if (!sent.trim()) return null;
+  const scores = {S:0, O:0, A:0, P:0};
+  for (const [cat, words] of Object.entries(KW)) {
+    for (const w of words) {
+      if (sent.includes(w)) scores[cat]++;
+    }
+  }
+  const max = Math.max(...Object.values(scores));
+  if (max === 0) return 'U';
+  for (const cat of ['S','O','A','P']) {
+    if (scores[cat] === max) return cat;
+  }
+  return 'U';
+}
+
+/* ═══════════════════════════════
+   SOAP CONVERSION
+═══════════════════════════════ */
+function doSOAP() {
+  // If in edit mode, flush
+  if (editMode) {
+    finalText = document.getElementById('transEdit').value;
+    editMode = false;
+    document.getElementById('transEdit').style.display = 'none';
+    document.getElementById('editNote').style.display  = 'none';
+    document.getElementById('transBox').style.display  = 'block';
+    document.getElementById('editBtn').textContent = '✏️ テキスト編集';
+    renderTranscript(finalText, '');
+  }
+
+  const text = finalText.trim();
+  if (!text) return;
+
+  const sentences = text
+    .split(/[。！？\n\.]+/)
+    .map(s => s.trim())
+    .filter(s => s.length > 1);
+
+  const buckets = {S:[], O:[], A:[], P:[], U:[]};
+  for (const s of sentences) {
+    const cat = classify(s);
+    if (cat) buckets[cat].push(s);
+  }
+
+  renderCard('S', buckets.S, 'bdS', 'cntS');
+  renderCard('O', buckets.O, 'bdO', 'cntO');
+  renderCard('A', buckets.A, 'bdA', 'cntA');
+  renderCard('P', buckets.P, 'bdP', 'cntP');
+
+  // Misc
+  const oldMisc = document.getElementById('scMisc');
+  if (oldMisc) oldMisc.remove();
+  if (buckets.U.length > 0) {
+    const grid = document.getElementById('soapGrid');
+    const div = document.createElement('div');
+    div.className = 'sc u';
+    div.id = 'scMisc';
+    div.innerHTML = `
+      <div class="sc-head">
+        <div class="sc-badge">?</div>
+        <div class="sc-lbl">未分類<small>Unclassified</small></div>
+        <div class="sc-cnt">${buckets.U.length}件</div>
+      </div>
+      <div class="sc-body">${buckets.U.map(s=>`<div class="sc-item">${esc(s)}</div>`).join('')}</div>`;
+    grid.after(div);
+  }
+
+  // Re-trigger animations
+  document.querySelectorAll('.sc').forEach(c => {
+    c.style.animation = 'none';
+    c.offsetHeight;
+    c.style.animation = '';
+  });
+
+  const sec = document.getElementById('soapSec');
+  sec.classList.add('on');
+  setTimeout(() => sec.scrollIntoView({ behavior:'smooth', block:'start' }), 60);
+  toast('SOAP変換が完了しました ✓');
+}
+
+function renderCard(cat, items, bdId, cntId) {
+  document.getElementById(cntId).textContent = items.length + '件';
+  document.getElementById(bdId).innerHTML = items.length === 0
+    ? '<div class="sc-empty">該当なし</div>'
+    : items.map(s => `<div class="sc-item">${esc(s)}</div>`).join('');
+}
+
+/* ═══════════════════════════════
+   COPY ALL
+═══════════════════════════════ */
+function copyAll() {
+  const labels = {S:'主観的情報',O:'客観的情報',A:'評価',P:'計画'};
+  let out = '【SOAPノート】\n\n';
+  for (const cat of ['S','O','A','P']) {
+    const items = document.querySelectorAll(`#bd${cat} .sc-item`);
+    out += `■ ${cat}（${labels[cat]}）\n`;
+    if (items.length === 0) {
+      out += '　なし\n';
+    } else {
+      items.forEach(el => { out += `・${el.textContent.trim()}\n`; });
+    }
+    out += '\n';
+  }
+  const misc = document.querySelectorAll('#scMisc .sc-item');
+  if (misc.length) {
+    out += '■ 未分類\n';
+    misc.forEach(el => { out += `・${el.textContent.trim()}\n`; });
+  }
+  navigator.clipboard.writeText(out)
+    .then(()  => toast('クリップボードにコピーしました'))
+    .catch(()  => toast('コピーに失敗しました'));
+}
+
+/* ═══════════════════════════════
+   UTILS
+═══════════════════════════════ */
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 2600);
+}
+</script>
+</body>
+</html>
